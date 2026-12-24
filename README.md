@@ -1,101 +1,102 @@
 # pemej
 
-Lint-style aria watch checks for HTML pages, implemented in TypeScript with zero dependencies.
+pemej is a Python utility that inspects TLS certificates for issuer match issues and returns a precise exit code.
 
-Aria watch checks for HTML pages (typescript, single file, no dependencies)
+pemej - issuer match for TLS certificates, in Python
 
+## More docs
 
-## Documentation
+- [Usage](./USAGE.md)
+- [Design](./DESIGN.md)
 
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about aria watch
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/pemej/releases) and [wiki](https://github.com/tahuq/pemej/wiki)
+## Motivation
 
-## Quick start
+Background. The subject CN is ignored by modern clients when a SAN extension is present. On top of that, public certificate lifetimes are capped and keep getting shorter.
+
+## Getting it
 
 ```sh
-npx pemej sample.html
+pip install git+https://github.com/tahuq/pemej
+```
+
+Single file, standard library only. Works on Python 3.10 or newer.
+
+## Running it
+
+```sh
+python -m pemej sample.tls
 ```
 
 From code:
 
-```ts
-import { run } from "./index";
+```python
+from main import run
 
-process.exitCode = run(["--apply", "sample.html"]);
+code = run(["--write", "sample.tls"])
+raise SystemExit(code)
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Exit codes: 0 clean, 1 findings, 2 unreadable input.
 
-## The problem
-
-What goes wrong in practice: heading levels are often skipped, which hurts navigation for screen readers; and separately, inline event handlers block a strict content security policy.
-
-## Setup
-
-```sh
-npm install github:tahuq/pemej
-```
-
-Zero dependencies; requires Node 20 or newer.
-
-## Checks
-
-- Browsers repair broken markup differently than strict parsers.
-- The lang attribute affects hyphenation and screen reader voice.
-- A canonical link only helps when it points to a reachable page.
-
-## Command-line options
+## Flags
 
 | Option | Effect |
 |---|---|
-| `--no-output` | only the exit status matters |
-| `--stop` | halt after the first failing check |
-| `--apply` | write fixes to a new file |
-| `--from-stdin` | take input on standard input |
+| `-` | read from stdin |
+| `--silent` | suppress output; rely on the exit code |
+| `--format ndjson` | one JSON object per finding |
+| `--write` | save a repaired copy as <input>.fixed |
 
-## Not supported
+## What it catches
 
-No automatic repair of broken pages; they are listed instead.
+- Wildcards cover exactly one label, not sub-subdomains.
+- PEM bundles can hold certificates in any order, but servers expect leaf first.
+- Intermediate certificates must be sent by the server; clients rarely fetch them.
 
-## Common questions
+## Questions
 
-**Large inputs?**
-It reads pages incrementally, so memory use stays low.
+**How big can inputs be?**
+Inputs are processed certificate by certificate, so size is bounded by disk, not memory.
 
-**Same input, same output?**
-Yes, byte for byte.
+**Is the ordering deterministic?**
+Findings are ordered by position, then by rule name.
+
+**Why one file?**
+So it can be vendored into a repo and reviewed in a few minutes.
 
 
-## Reporting issues
+## Known gaps
 
-Please paste the exact input; most bugs are edge cases.
+Speed is secondary to correct, repeatable results.
 
-## Reference
+## Helping out
 
-Heading levels are often skipped, which hurts navigation for screen readers. Inline event handlers block a strict content security policy. Browsers repair broken markup differently than strict parsers. The lang attribute affects hyphenation and screen reader voice. A canonical link only helps when it points to a reachable page. Relative links resolve against the base element when one is present.
+Patches with a fixture are easy to merge.
 
-## Example run
+## Notes on TLS certificates
+
+The subject CN is ignored by modern clients when a SAN extension is present. Public certificate lifetimes are capped and keep getting shorter. Wildcards cover exactly one label, not sub-subdomains. PEM bundles can hold certificates in any order, but servers expect leaf first. Intermediate certificates must be sent by the server; clients rarely fetch them. Clock skew on a client makes a fresh certificate look not-yet-valid.
+
+## Sample output
 
 ```
-[WARN] pemej page=1 heading levels are often skipped, which hurts navigation for
-[WARN] pemej page=2 inline event handlers block a strict content security policy
-[WARN] pemej page=3 browsers repair broken markup differently than strict parser
-[WARN] pemej page=4 the lang attribute affects hyphenation and screen reader voi
-[OK] pemej page=5 a canonical link only helps when it points to a reachable pa
+pemej [pass] certificate #1: the subject CN is ignored by modern clients when a SAN exten
+pemej [pass] certificate #2: public certificate lifetimes are capped and keep getting sho
+pemej [repair] certificate #3: wildcards cover exactly one label, not sub-subdomains
+pemej [pass] certificate #4: PEM bundles can hold certificates in any order, but servers 
+pemej [repair] certificate #5: intermediate certificates must be sent by the server; client
+pemej [pass] certificate #6: clock skew on a client makes a fresh certificate look not-ye
+pemej [note] certificate #7: the subject CN is ignored by modern clients when a SAN exten
 ```
 
-## How it is tested
+## Tests
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
 
-## Principles
+## Choices made
 
-Stable ordering of results. Everything is a command-line option. Unclear input is flagged rather than interpreted.
+Strict by default, with flags to loosen. Ambiguity is reported, never guessed. Findings go to stdout, diagnostics to stderr.
 
-## Releases
+## History
 
-- 0.1.0 published as a GitHub release.
+- main: work in progress.
